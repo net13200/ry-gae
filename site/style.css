@@ -225,3 +225,30 @@ kbd { font: inherit; font-size: 0.8em; border: 1px solid var(--line); border-rad
 .scan-conv.tight div { padding: 5px 5px; }
 .scan-conv.tight b { font-size: 0.78rem; }
 .scan-conv.tight small { font-size: 0.62rem; }
+
+/* Phone held sideways: results panel on the right, camera (scan box, zoom, frozen photo) on the left. */
+@media (orientation: landscape) and (max-height: 620px) {
+  .scanner { --panel: min(340px, 40vw); }
+  .scan-result {
+    left: auto; top: 0; bottom: 0; right: 0; width: var(--panel);
+    border-radius: 22px 0 0 22px; overflow-y: auto;
+    padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 12px 16px;
+  }
+  .reticle {
+    left: calc(5% + env(safe-area-inset-left)); right: calc(var(--panel) + 5%);
+    top: 38%; height: clamp(44px, 14%, 80px);
+  }
+  .zoom {
+    left: calc((100% - var(--panel) + env(safe-area-inset-left)) / 2);
+    top: calc(38% + clamp(44px, 14%, 80px) + 12px); width: min(50vw - 40px, 320px);
+  }
+  .scan-top { right: var(--panel); padding-left: max(12px, env(safe-area-inset-left)); }
+  .scan-amount { font-size: 1.6rem; min-height: 0; }
+  .scan-home { padding: 8px 12px; margin-top: 6px; }
+  .scan-home b { font-size: 1.25rem; }
+  .scan-conv { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; margin: 6px 0 10px; }
+  .scan-status { font-size: 0.74rem; }
+  .src-picker { margin: 0 -16px 8px; padding: 0 16px; }
+  .src-picker button { padding: 6px 11px; font-size: 0.78rem; }
+  .pill { padding: 10px; font-size: 0.9rem; }
+}

@@ -434,6 +434,7 @@ function setZoom(z) {
     }
   }
   video.style.transform = digital > 1.001 ? `scale(${digital})` : '';
+  centerZoomOnBox();
   zoomEl.max = String(maxZoom());
   zoomEl.value = String(zoomLevel);
   zoomVal.textContent = zoomLevel.toFixed(1) + '×';
@@ -493,7 +494,7 @@ function binarize(src, sx, sy, sw, sh, W) {
   cropArea = { top: pad, bottom: pad + H };
 }
 
-function binarizeInto(cv, src, sx, sy, sw, sh, W) {
+function binarizeInto(cv, src, sx, sy, sw, sh, W, lineLen) {
   const ctx = cv.getContext('2d', { willReadFrequently: true });
   const H = Math.max(1, Math.round(W * sh / sw));
   const pad = Math.round(Math.min(W, H) * 0.15) + 8;
@@ -522,9 +523,41 @@ function binarizeInto(cv, src, sx, sy, sw, sh, W) {
     }
   }
   const invert = dark > n / 2; // light text on a dark background
-  for (let i = 0; i < n; i++) px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = (on[i] ^ invert) ? 0 : 255;
+  if (invert) for (let i = 0; i < n; i++) on[i] ^= 1;
+  const minLen = lineLen || Math.max(30, Math.round(Math.min(W, H) * 0.5));
+  removeLines(on, W, H, minLen);
+  removeLines(on, W, H, Math.max(12, Math.round(minLen / 2))); // thin scraps left where letters touched the line
+  for (let i = 0; i < n; i++) px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = on[i] ? 0 : 255;
   ctx.putImageData(img, pad, pad);
   return { pad, H };
+}
+
+// Erase long, thin horizontal lines (menu-board rails, underlines, table borders). Text often sits right
+// on them, and fused to a line the characters can't be read. A run counts as a line only if it is long
+// and at least 8× longer than it is thick, so wide strokes of big digits (the bar of a 7) survive.
+function removeLines(ink, W, H, minLen) {
+  const kill = [];
+  for (let y = 0; y < H; y++) {
+    const row = y * W;
+    for (let x = 0; x < W;) {
+      if (!ink[row + x]) { x++; continue; }
+      const start = x;
+      while (x < W && ink[row + x]) x++;
+      const len = x - start;
+      if (len < minLen) continue;
+      const th = [];
+      for (let k = 1; k <= 5; k++) {
+        const cx = start + Math.floor((len * k) / 6);
+        let t = 1;
+        for (let yy = y - 1; yy >= 0 && ink[yy * W + cx]; yy--) t++;
+        for (let yy = y + 1; yy < H && ink[yy * W + cx]; yy++) t++;
+        th.push(t);
+      }
+      th.sort((a, b) => a - b);
+      if (th[2] * 8 <= len) kill.push(row + start, len);
+    }
+  }
+  for (let i = 0; i < kill.length; i += 2) ink.fill(0, kill[i], kill[i] + kill[i + 1]);
 }
 
 let cropArea = { top: 0, bottom: 0 }; // where the camera image sits inside the OCR canvas
@@ -782,6 +815,30 @@ render();
 showRatesTime();
 updateRates();
 
+// ---------- Landscape support ----------
+// Phone held sideways: the results panel sits on the right (see style.css), the camera on the left.
+const landscapeMQ = matchMedia('(orientation: landscape) and (max-height: 620px)');
+function isLandscape() { return landscapeMQ.matches; }
+function layoutKey() { return `${innerWidth}x${innerHeight}`; }
+let frozenLayout = '';
+
+// Zoom around the scan box, wherever the layout puts it.
+function centerZoomOnBox() {
+  const sr = scanner.getBoundingClientRect(), rr = reticle.getBoundingClientRect();
+  if (!sr.width || !rr.width) return;
+  video.style.transformOrigin = `${rr.left - sr.left + rr.width / 2}px ${rr.top - sr.top + rr.height / 2}px`;
+}
+
+function onLayoutChange() {
+  if (scanner.hidden) return;
+  // A frozen frame no longer lines up with the screen after rotating: go back to live.
+  if (frozen && frozenLayout !== layoutKey()) { unfreeze(); video.play().catch(() => {}); }
+  history = [];
+  centerZoomOnBox();
+}
+addEventListener('resize', onLayoutChange);
+landscapeMQ.addEventListener ? landscapeMQ.addEventListener('change', onLayoutChange) : landscapeMQ.addListener(onLayoutChange);
+
 // ---------- Freeze frame: find every price in a still ----------
 // The frame lives only in memory (a canvas); nothing is saved or uploaded. All reading is on-device.
 const still = document.getElementById('still');
@@ -796,6 +853,7 @@ function unfreeze() {
   frozen = false; freezeId++; paused = false; selectedMark = null;
   scanner.classList.remove('frozen');
   still.hidden = true; marksEl.hidden = true; marksEl.innerHTML = ''; progressEl.hidden = true;
+  still.style.width = marksEl.style.width = '';
   freezeBtn.textContent = 'Freeze & find prices';
   current = null; history = [];
   amountEl.textContent = ''; convEl.innerHTML = ''; homeEl.hidden = true; useBtn.disabled = true;
@@ -807,19 +865,25 @@ async function freeze() {
   if (!vw || !ocrWorker && !textDetector) return;
   frozen = true; paused = true;
   const id = ++freezeId;
-  // Capture what's on screen above the bottom panel (prices under the panel couldn't be tapped anyway).
+  // Capture what's on screen outside the results panel (below it in portrait, beside it in landscape) —
+  // prices under the panel couldn't be tapped anyway.
   const vr = video.getBoundingClientRect();
   const sr = scanner.getBoundingClientRect();
-  const visH = resultEl.getBoundingClientRect().top - sr.top;
+  const rr = resultEl.getBoundingClientRect();
+  const side = isLandscape();
+  const visW = side ? rr.left - sr.left : sr.width;
+  const visH = side ? sr.height : rr.top - sr.top;
   const scale = Math.max(vr.width / vw, vr.height / vh);
   const offX = (vr.width - vw * scale) / 2, offY = (vr.height - vh * scale) / 2;
   const sx = (sr.left - vr.left - offX) / scale, sy = (sr.top - vr.top - offY) / scale;
-  const sw = sr.width / scale, sh = visH / scale;
-  const k = Math.min(1, 2000 / Math.max(sw, sh)); // enough detail, bounded work
+  const sw = visW / scale, sh = visH / scale;
+  const k = Math.min(1, 3000 / Math.max(sw, sh)); // keep the camera's detail (small text), bounded work
   still.width = Math.round(sw * k); still.height = Math.round(sh * k);
   still.getContext('2d').drawImage(video, sx, sy, sw, sh, 0, 0, still.width, still.height);
   video.pause();
   still.style.height = marksEl.style.height = visH + 'px';
+  still.style.width = marksEl.style.width = visW + 'px';
+  frozenLayout = layoutKey();
   still.hidden = false; marksEl.hidden = false; marksEl.innerHTML = '';
   scanner.classList.add('frozen');
   freezeBtn.textContent = 'Back to live';
@@ -837,6 +901,8 @@ async function freeze() {
   }, (f) => id === freezeId && setProgress(f), () => id !== freezeId)).catch((e) => { console.warn(e); return []; });
   if (id !== freezeId) return;
   progressEl.hidden = true;
+  for (const m of [...marksEl.children]) if (m.price && m.price.drop) { if (m === selectedMark) selectedMark = null; m.remove(); }
+  found.splice(0, found.length, ...found.filter((r) => !r.drop));
   if (!selectedMark) {
     statusEl.textContent = found.length
       ? `${found.length} price${found.length > 1 ? 's' : ''} found — tap one to convert`
@@ -864,9 +930,9 @@ async function findPrices(img, onFound, onProgress, cancelled) {
     }
     return results;
   }
-  const W = Math.min(1200, img.width);
+  const W = window.PASS1_W ? Math.min(window.PASS1_W, img.width * 2) : Math.min(1200, img.width); // PASS1_W: test hook
   const pass = document.createElement('canvas');
-  const { pad } = binarizeInto(pass, img, 0, 0, img.width, img.height, W);
+  const { pad } = binarizeInto(pass, img, 0, 0, img.width, img.height, W, Math.round(W / 20));
   const f = img.width / W;
   // Pass 1 twice: automatic page layout finds prices in columns/blocks (e.g. Japanese menus), sparse mode
   // finds scattered ones. Merge what both see.
@@ -925,7 +991,19 @@ async function findPrices(img, onFound, onProgress, cancelled) {
       }
       // The focused re-read gained or lost digits while the first pass saw a clean number ("825" → "$25",
       // "1,280" → "2428083"): trust the first pass.
-      if (runClean && run.text.replace(/\D/g, '').length !== d2.length) {
+      const r1d = run ? run.text.replace(/\D/g, '') : '';
+      if (runClean && d2.length > r1d.length && r1d.length >= 2 && (d2.endsWith(r1d) || d2.startsWith(r1d))) {
+        // The re-read has the first pass's digits plus extras at one end ("M 5.25" → "15.25", "858円" → "85811"):
+        // drop the extras but keep the re-read's decimal point, which small text often loses in the first pass.
+        const extra = d2.length - r1d.length;
+        p.value = normalizeNumber(trimDigits(String(p.raw), d2.endsWith(r1d) ? extra : 0, d2.endsWith(r1d) ? 0 : extra));
+      } else if (runClean && r1d.length >= 3 && text.replace(/\D/g, '').length > r1d.length &&
+                 (text.replace(/\D/g, '').startsWith(r1d) || text.replace(/\D/g, '').endsWith(r1d))) {
+        // The re-read split the number ("1,280" → "1 28003"): its digits still start/end with the first pass's.
+        p.value = normalizeNumber(run.text);
+      } else if (runClean && r1d.length !== d2.length && (/[.,]\d{1,2}$/.test(run.text) || c.conf >= d.confidence)) {
+        // A first-pass number with decimals ("9.75") is well-formed — trust it over a re-read that lost digits;
+        // otherwise ("32990" with 税込 read as digits vs "990") go with the more confident read.
         p.value = normalizeNumber(run.text);
       }
       const detected = p.detected || (run && run.prefix === '¥' ? 'JPY' : null) || (p1 && p1.detected) || null;
@@ -937,7 +1015,32 @@ async function findPrices(img, onFound, onProgress, cancelled) {
     }
     onProgress(0.35 + 0.65 * (i + 1) / cands.length);
   }
+  restoreCents(results);
   return results;
+}
+
+// On a board where most prices have cents (5.25, 7.75…), a lone 3-digit number (525) is almost always a
+// price whose tiny decimal point was lost. Only for currencies with cents; marks share these objects,
+// so a tap afterwards uses the corrected value.
+function restoreCents(results) {
+  const code = (r) => scanCode(r.detected);
+  const centy = results.filter((r) => !['KRW', 'JPY'].includes(code(r)));
+  const withCents = centy.filter((r) => Math.round(r.value * 100) % 100 !== 0 && r.value < 100).length;
+  if (withCents < 3 || withCents < centy.length / 2) return;
+  for (const r of centy) {
+    if (Number.isInteger(r.value) && r.value >= 100 && r.value <= 999) r.value = r.value / 100;
+    // A bare 2-digit number here is a fragment of a cut-off price ("25" of "8.25"): don't offer it.
+    else if (Number.isInteger(r.value) && r.value < 100) r.drop = true;
+  }
+}
+
+// Drop `lead` digits from the start and `tail` digits from the end of a number string, keeping separators
+// between the remaining digits ("15.25", 1, 0 → "5.25").
+function trimDigits(raw, lead, tail) {
+  let t = raw;
+  while (lead > 0 && t) { if (/\d/.test(t[0])) lead--; t = t.slice(1); }
+  while (tail > 0 && t) { if (/\d/.test(t[t.length - 1])) tail--; t = t.slice(0, -1); }
+  return t.replace(/^[^\d]+|[^\d]+$/g, '');
 }
 
 // Two OCR reads of the same spot agree if one is the other with characters dropped ("160" vs "1670",
