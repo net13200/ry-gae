@@ -64,6 +64,17 @@
     <p class="foot">Rates from open.er-api.com (ECB fallback). Works offline with last known rates.</p>
   </main>
 
+  <!-- First launch: pick a home currency -->
+  <div id="welcome" class="welcome" hidden role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+    <div class="welcome-card">
+      <div class="welcome-mark" aria-hidden="true">両</div>
+      <h2 id="welcome-title">Welcome to ryōgae <span class="kanji">両替</span></h2>
+      <p>Which currency do you think in? Every price you point the camera at will be converted into it.</p>
+      <div class="welcome-list" id="welcome-list"></div>
+      <p class="welcome-note">You can change it any time on the main screen.</p>
+    </div>
+  </div>
+
   <!-- Live camera scanner -->
   <div id="scanner" class="scanner" hidden>
     <video id="video" playsinline muted autoplay></video>

@@ -822,8 +822,39 @@ render();
 const cameraFirstEl = document.getElementById('camera-first');
 cameraFirstEl.checked = state.cameraFirst;
 cameraFirstEl.addEventListener('change', () => { state.cameraFirst = cameraFirstEl.checked; saveState(); });
+const canCamera = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+
+// First launch: ask for the home currency, then go straight to the camera.
+function showWelcome() {
+  const welcome = document.getElementById('welcome');
+  const list = document.getElementById('welcome-list');
+  const suggested = guessHome();
+  list.innerHTML = '';
+  for (const c of [...CURRENCIES].sort((a, b) => (b.code === suggested) - (a.code === suggested))) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'welcome-cur' + (c.code === suggested ? ' suggested' : '');
+    b.innerHTML = `<span class="flag">${c.flag}</span><span><b>${c.code}</b> <small>${c.name}</small></span>` +
+      (c.code === suggested ? '<em>Suggested</em>' : '');
+    b.addEventListener('click', () => {
+      state.home = c.code;
+      state.onboarded = true;
+      saveState();
+      applyHome();
+      render();
+      welcome.hidden = true;
+      if (state.cameraFirst && canCamera) openScanner(); // from the tap, so the camera prompt follows naturally
+    });
+    list.appendChild(b);
+  }
+  welcome.hidden = false;
+}
+
 // (after the rest of this file has run — the scanner code below must be ready)
-if (state.cameraFirst && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) setTimeout(openScanner, 0);
+setTimeout(() => {
+  if (!state.onboarded) showWelcome();
+  else if (state.cameraFirst && canCamera) openScanner();
+}, 0);
 showRatesTime();
 updateRates();
 
