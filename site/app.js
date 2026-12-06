@@ -5,6 +5,7 @@ const CURRENCIES = [
   { code: 'ILS', name: 'Israeli shekel', flag: '🇮🇱', symbol: '₪', digits: 2 },
   { code: 'USD', name: 'US dollar',      flag: '🇺🇸', symbol: '$', digits: 2 },
   { code: 'EUR', name: 'Euro',           flag: '🇪🇺', symbol: '€', digits: 2 },
+  { code: 'GBP', name: 'British pound',  flag: '🇬🇧', symbol: '£', digits: 2 },
   { code: 'SGD', name: 'Singapore dollar', flag: '🇸🇬', symbol: 'S$', digits: 2 },
   { code: 'THB', name: 'Thai baht',      flag: '🇹🇭', symbol: '฿', digits: 2 },
   { code: 'KRW', name: 'Korean won',     flag: '🇰🇷', symbol: '₩', digits: 0 },
@@ -13,7 +14,7 @@ const CURRENCIES = [
 const BY_CODE = Object.fromEntries(CURRENCIES.map((c) => [c.code, c]));
 
 // Rough fallback (USD base) so the app works on very first offline launch.
-const FALLBACK = { base: 'USD', rates: { USD: 1, ILS: 3.7, EUR: 0.92, SGD: 1.3, THB: 33, KRW: 1400, JPY: 150 }, time: 0, source: 'built-in estimate' };
+const FALLBACK = { base: 'USD', rates: { USD: 1, ILS: 3.7, EUR: 0.92, GBP: 0.79, SGD: 1.3, THB: 33, KRW: 1400, JPY: 150 }, time: 0, source: 'built-in estimate' };
 const RATES_KEY = 'ryogae.rates';
 const STATE_KEY = 'ryogae.state';
 const STALE_MS = 6 * 60 * 60 * 1000;
@@ -37,6 +38,7 @@ function guessHome() {
     if (lang === 'ja' || r === 'JP') return 'JPY';
     if (r === 'SG') return 'SGD';
     if (lang === 'th' || r === 'TH') return 'THB';
+    if (r === 'GB' || r === 'UK') return 'GBP';
     if (euro.test(r)) return 'EUR';
     if (r === 'US') return 'USD';
   }
@@ -79,7 +81,7 @@ async function fetchRates() {
       return { base: 'USD', rates: pick(j.rates), time: j.time_last_update_unix * 1000, source: 'open.er-api.com' };
     },
     async () => {
-      const r = await fetch('https://api.frankfurter.app/latest?from=USD&to=ILS,EUR,SGD,THB,KRW,JPY', { cache: 'no-store' });
+      const r = await fetch('https://api.frankfurter.app/latest?from=USD&to=ILS,EUR,GBP,SGD,THB,KRW,JPY', { cache: 'no-store' });
       const j = await r.json();
       return { base: 'USD', rates: pick({ USD: 1, ...j.rates }), time: Date.parse(j.date), source: 'ECB (frankfurter.app)' };
     },
@@ -177,7 +179,7 @@ function findPricesInText(text) {
   take(/(\d+(?:[.,]\d+)?)\s?만(?:\s?(\d+)\s?천)?\s?원|(\d+)\s?천\s?원/g,
     (m) => ({ value: m[1] !== undefined ? parseFloat(m[1].replace(',', '.')) * 1e4 + (m[2] ? +m[2] * 1000 : 0) : +m[3] * 1000, code: 'KRW' }));
   // Everything else: symbols/codes before or after a number.
-  take(/(S\$|US\$|[$€¥₩₪฿]|NIS|USD|EUR|SGD|THB|JPY|KRW|ILS)?\s*(\d{1,3}(?:[,.]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(円|원|₪|€|฿|บาท|NIS|USD|EUR|SGD|THB|JPY|KRW|ILS|yen|won|baht|euros?)?/gi,
+  take(/(S\$|US\$|[$€£¥₩₪฿]|NIS|USD|EUR|GBP|SGD|THB|JPY|KRW|ILS)?\s*(\d{1,3}(?:[,.]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(円|원|₪|€|£|฿|บาท|NIS|USD|EUR|GBP|SGD|THB|JPY|KRW|ILS|yen|won|baht|euros?|pounds?)?/gi,
     (m) => {
       const code = symbolToCode(m[1] === 'US$' ? '$' : (m[1] || m[3] || ''));
       return { value: normalizeNumber(m[2]), code: m[1] === 'US$' ? 'USD' : code };
@@ -599,7 +601,7 @@ function pickPrice(lines) {
 // Pull the most price-like number from OCR text.
 function parsePrice(text) {
   const t = text.replace(/(?<=\d)[Oo]|[Oo](?=\d)/g, '0');
-  const re = /(S\$|[$€¥₩₪฿]|円|원|NIS|USD|EUR|SGD|THB|JPY|KRW|ILS)?\s*(\d{1,3}(?:[,.]\s?\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(円|원|₪|€|฿|บาท|NIS|USD|EUR|SGD|THB|JPY|KRW|ILS|yen|won|baht|euros?)?/gi;
+  const re = /(S\$|[$€£¥₩₪฿]|円|원|NIS|USD|EUR|GBP|SGD|THB|JPY|KRW|ILS)?\s*(\d{1,3}(?:[,.]\s?\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(円|원|₪|€|£|฿|บาท|NIS|USD|EUR|GBP|SGD|THB|JPY|KRW|ILS|yen|won|baht|euros?|pounds?)?/gi;
   let best = null;
   let m;
   while ((m = re.exec(t))) {
@@ -631,6 +633,7 @@ function symbolToCode(s) {
   s = s.toLowerCase();
   if (s === 's$' || s === 'sgd') return 'SGD';
   if (s === '฿' || s === 'บาท' || s === 'thb' || s === 'baht') return 'THB';
+  if (s === '£' || s === 'gbp' || s === 'pound' || s === 'pounds') return 'GBP';
   if (s === '$') return LOCAL_CODE === 'SGD' ? 'SGD' : 'USD'; // a plain $ in Singapore is S$
   if (s === 'usd') return 'USD';
   if (s === '€' || s === 'eur' || s === 'euro' || s === 'euros') return 'EUR';
@@ -648,6 +651,7 @@ const LOCAL_CODE = (() => {
   if (tz === 'Asia/Tokyo') return 'JPY';
   if (tz === 'Asia/Singapore') return 'SGD';
   if (tz === 'Asia/Bangkok') return 'THB';
+  if (/^Europe\/(London|Jersey|Guernsey|Isle_of_Man|Belfast)$/.test(tz)) return 'GBP';
   if (tz === 'Asia/Jerusalem' || tz === 'Asia/Tel_Aviv') return 'ILS';
   if (/^(America\/(New_York|Chicago|Denver|Los_Angeles|Phoenix|Anchorage|Juneau|Sitka|Nome|Yakutat|Metlakatla|Adak|Boise|Detroit|Menominee|Indiana\/.*|Kentucky\/.*|North_Dakota\/.*|Puerto_Rico)|Pacific\/Honolulu|US\/.*)$/.test(tz)) return 'USD';
   if (/^(Europe\/(Amsterdam|Andorra|Athens|Berlin|Bratislava|Brussels|Busingen|Dublin|Helsinki|Lisbon|Ljubljana|Luxembourg|Madrid|Malta|Mariehamn|Monaco|Nicosia|Paris|Podgorica|Riga|Rome|San_Marino|Tallinn|Vatican|Vienna|Vilnius|Zagreb)|Atlantic\/(Azores|Madeira|Canary)|Africa\/Ceuta|Asia\/(Nicosia|Famagusta))$/.test(tz)) return 'EUR';
@@ -667,8 +671,9 @@ function showScan(amount, detected, raw) {
   homeEl.hidden = code === home.code;
   homeEl.innerHTML = `<small>${home.flag} ${home.code} · home</small><b>≈ ${fmt(convert(amount, code, home.code), home.code, true)}</b>`;
   const others = CURRENCIES.filter((c) => c.code !== code && c.code !== home.code);
-  convEl.style.gridTemplateColumns = `repeat(${Math.min(5, others.length)}, minmax(0, 1fr))`;
-  convEl.classList.toggle('tight', others.length >= 5);
+  // One row for up to 5 (tight from 5); 6 or more as rows of 3.
+  convEl.style.gridTemplateColumns = `repeat(${others.length <= 5 ? others.length : 3}, minmax(0, 1fr))`;
+  convEl.classList.toggle('tight', others.length === 5);
   convEl.innerHTML = others.map((c) =>
     `<div><small>${c.flag} ${c.code}</small><b>${fmt(convert(amount, code, c.code), c.code, true)}</b></div>`).join('');
   useBtn.disabled = false;
@@ -1022,7 +1027,7 @@ async function findPrices(img, onFound, onProgress, cancelled) {
       // or the focused re-read is clean and very confident.
       const d1 = (run ? run.text : c.text).replace(/\D/g, ''), d2 = String(p.raw).replace(/\D/g, '');
       const agree = digitsAgree(d1, d2);
-      const clean = /^\+?\s*[$€¥₩₪฿]?\s*\d[\d,.\s]*[$€¥₩₪฿]?$/.test(text);
+      const clean = /^\+?\s*[$€£¥₩₪฿]?\s*\d[\d,.\s]*[$€£¥₩₪฿]?$/.test(text);
       // A suffix like 円 or ")" read as extra trailing digits ("858円)" → "85811") while the first pass
       // saw a non-digit there ("858F)"): trust the first pass's number.
       const p1 = parsePrice(c.text);
@@ -1146,7 +1151,7 @@ function digitRun(c) {
   const before = best.i > 0 ? sy[best.i - 1].t : '';
   // "#" and "\\" are how the English model often reads a ¥ — only assume that in Japan.
   const yenLike = before === '#' || before === '\\';
-  const prefix = /^[¥$€₩₪฿+]$/.test(before) ? before : yenLike && LOCAL_CODE === 'JPY' ? '¥' : yenLike ? '?' : '';
+  const prefix = /^[¥$€£₩₪฿+]$/.test(before) ? before : yenLike && LOCAL_CODE === 'JPY' ? '¥' : yenLike ? '?' : '';
   return { text: best.text, x0: sy[best.i].x0, x1: sy[best.j].x1, prefix };
 }
 

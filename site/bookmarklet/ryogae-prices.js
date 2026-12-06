@@ -6,19 +6,19 @@
   var CFG = __CONFIG__;
   var CUR = {
     ILS: { s: '₪', d: 2 }, USD: { s: '$', d: 2 }, EUR: { s: '€', d: 2 },
-    SGD: { s: 'S$', d: 2 }, THB: { s: '฿', d: 2 }, KRW: { s: '₩', d: 0 }, JPY: { s: '¥', d: 0 }
+    GBP: { s: '£', d: 2 }, SGD: { s: 'S$', d: 2 }, THB: { s: '฿', d: 2 }, KRW: { s: '₩', d: 0 }, JPY: { s: '¥', d: 0 }
   };
-  var ORDER = ['ILS', 'USD', 'EUR', 'SGD', 'THB', 'KRW', 'JPY'];
+  var ORDER = ['ILS', 'USD', 'EUR', 'GBP', 'SGD', 'THB', 'KRW', 'JPY'];
   var rates = CFG.rates, ratesTime = CFG.time, home = CFG.home;
   var badges = [], seen = new WeakSet(), observer = null, timer = null, busy = false;
 
   var MARK = { '$': 'USD', 'us$': 'USD', 'usd': 'USD', '€': 'EUR', 'eur': 'EUR', 'euro': 'EUR', 'euros': 'EUR',
-    's$': 'SGD', 'sgd': 'SGD', '฿': 'THB', 'บาท': 'THB', 'thb': 'THB', 'baht': 'THB', '₩': 'KRW', '￦': 'KRW', '원': 'KRW', 'krw': 'KRW', 'won': 'KRW',
+    '£': 'GBP', 'gbp': 'GBP', 'pound': 'GBP', 'pounds': 'GBP', 's$': 'SGD', 'sgd': 'SGD', '฿': 'THB', 'บาท': 'THB', 'thb': 'THB', 'baht': 'THB', '₩': 'KRW', '￦': 'KRW', '원': 'KRW', 'krw': 'KRW', 'won': 'KRW',
     '¥': 'JPY', '￥': 'JPY', '円': 'JPY', '엔': 'JPY', 'jpy': 'JPY', 'yen': 'JPY', '₪': 'ILS', 'ils': 'ILS', 'nis': 'ILS' };
   var D = '[0-9\\uff10-\\uff19]', SEP = '[,.\\uff0c\\uff0e\\u00a0 ]', DEC = '[.,\\uff0c\\uff0e]';
   var NUM = '(' + D + '{1,3}(?:' + SEP + D + '{3})+(?:' + DEC + D + '{1,2})?|' + D + '+(?:' + DEC + D + '{1,2})?)';
-  var PRE = '(S\\$|US\\$|\\$|€|₩|￦|¥|￥|₪|฿|(?:KRW|USD|EUR|JPY|ILS|SGD|THB|NIS)(?![A-Za-z]))';
-  var POST = '(원|円|엔|₩|￦|€|₪|฿|บาท|(?:KRW|USD|EUR|JPY|ILS|SGD|THB|NIS|won|yen|baht|euros?)(?![A-Za-z]))';
+  var PRE = '(S\\$|US\\$|\\$|€|₩|￦|¥|￥|₪|฿|£|(?:KRW|USD|EUR|GBP|JPY|ILS|SGD|THB|NIS)(?![A-Za-z]))';
+  var POST = '(원|円|엔|₩|￦|€|£|₪|฿|บาท|(?:KRW|USD|EUR|GBP|JPY|ILS|SGD|THB|NIS|won|yen|baht|euros?|pounds?)(?![A-Za-z]))';
   var MAN = '(\\d+(?:[.,]\\d+)?)\\s?만(?:\\s?(\\d+)\\s?천)?\\s?원|(\\d+)\\s?천\\s?원';
   var KC = '[〇○零一二三四五六七八九十百千万萬億0-9\\uff10-\\uff19,\\uff0c]';
   var KAN = '(?:[¥￥]\\s?)?(' + KC + '*[〇○零一二三四五六七八九十百千万萬億]' + KC + '*)\\s?円';
