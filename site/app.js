@@ -42,7 +42,7 @@ function guessHome() {
   }
   return 'USD';
 }
-const state = Object.assign({ active: 'USD', amount: 100, scanSrc: 'auto', lastScanSrc: 'JPY', zoom: 1, home: null }, store.get(STATE_KEY) || {});
+const state = Object.assign({ active: 'USD', amount: 100, scanSrc: 'auto', lastScanSrc: 'JPY', zoom: 1, home: null, cameraFirst: true }, store.get(STATE_KEY) || {});
 if (!state.home || !CURRENCIES.some((c) => c.code === state.home)) { state.home = guessHome(); store.set(STATE_KEY, state); }
 const saveState = () => store.set(STATE_KEY, state);
 
@@ -738,7 +738,12 @@ torchBtn.addEventListener('click', async () => {
   const on = !torchBtn.classList.contains('on');
   try { await track.applyConstraints({ advanced: [{ torch: on }] }); torchBtn.classList.toggle('on', on); } catch {}
 });
-document.addEventListener('visibilitychange', () => { if (document.hidden && running) closeScanner(); });
+// Stop the camera while the app is in the background; bring it back when the app returns.
+let resumeCamera = false;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && !scanner.hidden) { resumeCamera = !frozen; closeScanner(); }
+  else if (!document.hidden && resumeCamera) { resumeCamera = false; openScanner(); }
+});
 
 // ---------- Paste a price ----------
 const pastedEl = document.getElementById('pasted');
@@ -812,6 +817,13 @@ for (const c of CURRENCIES) {
 // ---------- Boot ----------
 applyHome();
 render();
+
+// Camera first: the app opens straight into live price reading (setting on the main screen).
+const cameraFirstEl = document.getElementById('camera-first');
+cameraFirstEl.checked = state.cameraFirst;
+cameraFirstEl.addEventListener('change', () => { state.cameraFirst = cameraFirstEl.checked; saveState(); });
+// (after the rest of this file has run — the scanner code below must be ready)
+if (state.cameraFirst && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) setTimeout(openScanner, 0);
 showRatesTime();
 updateRates();
 
