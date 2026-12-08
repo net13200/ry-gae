@@ -54,6 +54,23 @@
       <button id="install-close" class="install-close" type="button" aria-label="Dismiss">✕</button>
     </div>
 
+    <section class="us-card" id="us-card" hidden aria-label="US sales tax and tip">
+      <label class="us-head">
+        <input type="checkbox" id="us-on">
+        <span><b>🇺🇸 Add US sales tax &amp; tip</b><small>US prices don't include tax; restaurants expect a tip.</small></span>
+      </label>
+      <div class="us-body" id="us-body">
+        <div class="us-line">
+          <span>Sales tax</span>
+          <span class="us-tax"><input id="us-tax" type="text" inputmode="decimal" aria-label="Sales tax percent">%</span>
+        </div>
+        <div class="us-chips" id="us-cities" aria-label="Common city tax rates"></div>
+        <div class="us-line"><span>Tip</span><span class="us-chips" id="us-tips" role="radiogroup" aria-label="Tip percent"></span></div>
+        <div class="us-total" id="us-total"></div>
+        <p class="us-note">Tip is worked out on the price before tax. Tax rates change — check the receipt.</p>
+      </div>
+    </section>
+
     <label class="toggle-row">
       <input type="checkbox" id="camera-first">
       <span>Open the camera when the app starts</span>
@@ -97,6 +114,7 @@
       <div class="scan-status" id="scan-status">Starting camera…</div>
       <div class="scan-progress" id="scan-progress" hidden><i></i></div>
       <div class="scan-amount" id="scan-amount"></div>
+      <div class="scan-us" id="scan-us" hidden></div>
       <div class="scan-home" id="scan-home" hidden></div>
       <div class="scan-conv" id="scan-conv"></div>
       <div class="scan-actions">

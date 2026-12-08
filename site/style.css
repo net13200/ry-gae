@@ -275,3 +275,30 @@ kbd { font: inherit; font-size: 0.8em; border: 1px solid var(--line); border-rad
   background: var(--accent); border-radius: 999px; padding: 3px 9px; }
 .welcome-cur.suggested { border-color: var(--accent); }
 .welcome .welcome-note { margin: 14px 0 0; font-size: 0.78rem; }
+
+/* US sales tax & tip */
+.us-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; margin: 12px 0 4px; }
+.us-card[hidden] { display: none; }
+.us-head { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.us-head input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--accent); flex: none; }
+.us-head b { display: block; font-size: 0.95rem; }
+.us-head small { color: var(--muted); font-size: 0.78rem; }
+.us-card.off .us-body { display: none; }
+.us-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; font-size: 0.88rem; }
+.us-tax { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.us-tax input { width: 70px; font: inherit; font-weight: 700; text-align: right; padding: 6px 8px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+.us-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.us-line .us-chips { margin-top: 0; justify-content: flex-end; }
+.us-chips button { border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 999px;
+  padding: 5px 10px; font-size: 0.78rem; font-weight: 600; }
+.us-chips button.on, .us-chips button[aria-checked="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.us-total { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; margin-top: 12px; font-size: 0.85rem; color: var(--muted); }
+.us-total b { width: 100%; font-size: 1.15rem; color: var(--ink); }
+.us-total:empty { display: none; }
+.us-note { margin: 10px 0 0; font-size: 0.72rem; color: var(--muted); }
+.scan-us { margin-top: 4px; font-size: 0.82rem; color: var(--muted); }
+.scan-us[hidden] { display: none; }
+.scan-us b { color: var(--ink); }
+.us-chips.small { margin-top: 6px; }
+.us-chips.small button { padding: 4px 9px; font-size: 0.74rem; }

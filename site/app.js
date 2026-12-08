@@ -44,7 +44,7 @@ function guessHome() {
   }
   return 'USD';
 }
-const state = Object.assign({ active: 'USD', amount: 100, scanSrc: 'auto', lastScanSrc: 'JPY', zoom: 1, home: null, cameraFirst: true }, store.get(STATE_KEY) || {});
+const state = Object.assign({ active: 'USD', amount: 100, scanSrc: 'auto', lastScanSrc: 'JPY', zoom: 1, home: null, cameraFirst: true, usOn: null, usTax: 8.875, usTip: 20 }, store.get(STATE_KEY) || {});
 if (!state.home || !CURRENCIES.some((c) => c.code === state.home)) { state.home = guessHome(); store.set(STATE_KEY, state); }
 const saveState = () => store.set(STATE_KEY, state);
 
@@ -211,7 +211,11 @@ for (const c of CURRENCIES) {
     const v = parseInput(input.value);
     input.value = isFinite(v) && v !== 0 ? String(+v.toFixed(c.digits === 0 ? 0 : 2)) : '';
     markActive();
-    requestAnimationFrame(() => input.select());
+    // Select now so typing replaces the old amount; iOS sometimes needs it again a frame later —
+    // but only if nothing has been typed yet, or the first digit would be selected and overwritten.
+    input.select();
+    const startValue = input.value;
+    requestAnimationFrame(() => { if (input.value === startValue && document.activeElement === input) input.select(); });
   });
   input.addEventListener('input', () => {
     // allow digits, one dot (commas treated as dots for European keyboards)
@@ -257,6 +261,7 @@ function render(skipActive = false) {
     inputs[c.code].value = state.amount ? fmt(v, c.code) : '';
   }
   markActive();
+  if (typeof renderUS === 'function') renderUS();
 }
 
 // ---------- Camera scanner ----------
@@ -266,6 +271,7 @@ const reticle = document.getElementById('reticle');
 const statusEl = document.getElementById('scan-status');
 const amountEl = document.getElementById('scan-amount');
 const convEl = document.getElementById('scan-conv');
+const scanUsEl = document.getElementById('scan-us');
 const homeEl = document.getElementById('scan-home');
 const freezeBtn = document.getElementById('freeze');
 const useBtn = document.getElementById('use-value');
@@ -665,11 +671,19 @@ function scanCode(detected) {
 
 function showScan(amount, detected, raw) {
   const code = scanCode(detected);
-  current = { amount, detected, code };
+  current = { amount, detected, code, raw };
   amountEl.textContent = fmt(amount, code, true) + ' ' + code;
+  // In the US, what you actually pay is price + sales tax + tip: convert that.
+  const us = usApplies(code);
+  const pay = us ? usTotal(amount) : amount;
+  scanUsEl.hidden = !us;
+  if (us) renderScanUs(amount);
   const home = BY_CODE[state.home];
-  homeEl.hidden = code === home.code;
-  homeEl.innerHTML = `<small>${home.flag} ${home.code} · home</small><b>≈ ${fmt(convert(amount, code, home.code), home.code, true)}</b>`;
+  homeEl.hidden = code === home.code && !us;
+  homeEl.innerHTML = code === home.code
+    ? `<small>${home.flag} You pay</small><b>${fmt(pay, code, true)}</b>`
+    : `<small>${home.flag} ${home.code} · home${us ? ' · with tax &amp; tip' : ''}</small><b>≈ ${fmt(convert(pay, code, home.code), home.code, true)}</b>`;
+  amount = pay;
   const others = CURRENCIES.filter((c) => c.code !== code && c.code !== home.code);
   // One row for up to 5 (tight from 5); 6 or more as rows of 3.
   convEl.style.gridTemplateColumns = `repeat(${others.length <= 5 ? others.length : 3}, minmax(0, 1fr))`;
@@ -749,6 +763,72 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden && !scanner.hidden) { resumeCamera = !frozen; closeScanner(); }
   else if (!document.hidden && resumeCamera) { resumeCamera = false; openScanner(); }
 });
+
+// ---------- US sales tax & tip ----------
+// US menu and shelf prices exclude sales tax, and restaurants expect a tip on top (on the pre-tax price).
+const US_CITIES = [['NYC', 8.875], ['LA', 9.5], ['SF', 8.625], ['Chicago', 10.25], ['Las Vegas', 8.375], ['Miami', 7], ['Seattle', 10.35], ['Boston', 6.25]];
+const US_TIPS = [0, 15, 18, 20, 22];
+const usCard = document.getElementById('us-card');
+const usOnEl = document.getElementById('us-on');
+const usTaxEl = document.getElementById('us-tax');
+const usTotalEl = document.getElementById('us-total');
+
+function usOn() { return state.usOn === null ? LOCAL_CODE === 'USD' : state.usOn; }
+function usApplies(code) { return code === 'USD' && usOn(); }
+function usTotal(amount) { return amount * (1 + (+state.usTax || 0) / 100 + (+state.usTip || 0) / 100); }
+
+function tipChips(container, onPick) {
+  container.innerHTML = '';
+  for (const t of US_TIPS) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(+state.usTip === t));
+    b.textContent = t ? t + '%' : 'No tip';
+    b.addEventListener('click', () => { state.usTip = t; saveState(); onPick(); });
+    container.appendChild(b);
+  }
+}
+
+// The tax & tip line in the camera panel, with tip choices right there (handy at the table).
+function renderScanUs(amount) {
+  const tax = amount * (+state.usTax || 0) / 100, tip = amount * (+state.usTip || 0) / 100;
+  scanUsEl.innerHTML = `<div class="scan-us-sum">+ ${state.usTax}% tax ${fmt(tax, 'USD', true)}` +
+    `${tip ? ` + ${state.usTip}% tip ${fmt(tip, 'USD', true)}` : ''} = <b>${fmt(amount + tax + tip, 'USD', true)}</b></div>` +
+    '<div class="us-chips small"></div>';
+  tipChips(scanUsEl.lastElementChild, () => { if (current) showScan(current.amount, current.detected, current.raw); if (selectedMark) selectMark(selectedMark); renderUS(); });
+}
+
+function renderUS() {
+  usCard.hidden = !(LOCAL_CODE === 'USD' || state.home === 'USD' || state.usOn); // in the US, US-based, or switched on
+  usOnEl.checked = usOn();
+  usCard.classList.toggle('off', !usOn());
+  if (document.activeElement !== usTaxEl) usTaxEl.value = state.usTax;
+  for (const b of document.querySelectorAll('#us-cities button')) b.classList.toggle('on', +b.dataset.rate === +state.usTax);
+  tipChips(document.getElementById('us-tips'), renderUS);
+  const usd = state.active === 'USD' ? state.amount : convert(state.amount || 0, state.active, 'USD');
+  if (!usOn() || !usd) { usTotalEl.innerHTML = ''; return; }
+  const tax = usd * state.usTax / 100, tip = usd * state.usTip / 100, total = usd + tax + tip;
+  const home = state.home === 'USD' ? null : state.home;
+  usTotalEl.innerHTML = `<span>Price ${fmt(usd, 'USD', true)}</span><span>+ tax ${fmt(tax, 'USD', true)}</span>` +
+    (tip ? `<span>+ tip ${fmt(tip, 'USD', true)}</span>` : '') +
+    `<b>= ${fmt(total, 'USD', true)}${home ? ` ≈ ${fmt(convert(total, 'USD', home), home, true)}` : ''}</b>`;
+}
+
+for (const [name, rate] of US_CITIES) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.dataset.rate = rate;
+  b.textContent = `${name} ${rate}%`;
+  b.addEventListener('click', () => { state.usTax = rate; saveState(); renderUS(); });
+  document.getElementById('us-cities').appendChild(b);
+}
+usOnEl.addEventListener('change', () => { state.usOn = usOnEl.checked; saveState(); renderUS(); });
+usTaxEl.addEventListener('input', () => {
+  const v = parseFloat(usTaxEl.value.replace(',', '.'));
+  if (isFinite(v) && v >= 0 && v < 30) { state.usTax = v; saveState(); renderUS(); }
+});
+usTaxEl.addEventListener('blur', () => { usTaxEl.value = state.usTax; });
 
 // ---------- Paste a price ----------
 const pastedEl = document.getElementById('pasted');
@@ -1189,7 +1269,7 @@ function selectMark(b) {
   showScan(value, b.price.detected, b.price.value);
   // Label the tapped price with its conversion into the "home" currency of the converter.
   const home = state.home !== code ? state.home : CURRENCIES.find((c) => c.code !== code).code;
-  b.firstElementChild.textContent = '≈ ' + fmt(convert(value, code, home), home, true);
+  b.firstElementChild.textContent = '≈ ' + fmt(convert(usApplies(code) ? usTotal(value) : value, code, home), home, true);
 }
 
 // ---------- Install ----------
